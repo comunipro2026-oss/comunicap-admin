@@ -1571,6 +1571,7 @@ body{background:var(--bg);font-family:'Nunito',sans-serif;color:var(--text);min-
 
 <div id="toast" class="hidden"></div>
 
+<script src="admin-auth.js?v=20261206"></script>
 <script>
 /* ═══════════════════════════════════════════════════
    © COMUNICAP — HADRION — TODOS LOS DERECHOS
@@ -1589,22 +1590,24 @@ const SUPABASE_URL = "https://lgpqyjevdwstbnerawmp.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxncHF5amV2ZHdzdGJuZXJhd21wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyMzM1OTgsImV4cCI6MjA5MjgwOTU5OH0.GMPbwHdxj_aRLaJgDHCkDA5L1KHAwLJLkO9LYOpI8pA";
 const TABLE = "licencias2";
 
-// Sesión del administrador (solo en memoria)
-let adminSession = null; // { access_token, user_id, email, expires_at }
-
-function adminAuthHeaders() {
-  if (!adminSession || !adminSession.access_token) {
-    throw new Error('Sesión vencida. Volvé a ingresar al panel.');
+// Sesión y renovación en memoria. No se guardan contraseñas ni tokens en el HTML.
+const adminAuth = ComuniCAPAdminAuth.createClient({
+  url:SUPABASE_URL, apiKey:SUPABASE_KEY,
+  onExpired:() => {
+    document.getElementById('app').style.display='none';
+    document.getElementById('splash').style.display='flex';
+    document.getElementById('splash').classList.remove('hide');
+    document.getElementById('loginPass').value='';
+    showLoginErr('La sesión venció. Volvé a ingresar; los datos del formulario se conservan.');
   }
-  return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminSession.access_token };
-}
+});
 
 // Helper genérico para escrituras al proyecto de PictoCrisis (otro Supabase),
 // vía el mismo Worker seguro. path = ruta REST completa (tabla + query).
 async function pcAdminWrite(path, method, bodyObj) {
-  const res = await fetch(ADMIN_PROXY_URL + '/admin/picto-db-write', {
+  const res = await adminAuth.authenticatedFetch(ADMIN_PROXY_URL + '/admin/picto-db-write', {
     method: 'POST',
-    headers: adminAuthHeaders(),
+    headers: { 'Content-Type':'application/json' },
     body: JSON.stringify({ path, method, body: bodyObj || {} })
   });
   let data = null;
@@ -1659,12 +1662,7 @@ async function doLogin() {
     }
 
     // 3) Sesión en memoria
-    adminSession = {
-      access_token: j.access_token,
-      user_id: j.user.id,
-      email,
-      expires_at: Date.now() + (j.expires_in || 3600) * 1000
-    };
+    adminAuth.setSession(j);
     loginAttempts = 0;
     showLoginErr('');
     document.getElementById('loginPass').value='';
@@ -1683,7 +1681,7 @@ function showLoginErr(msg){ document.getElementById('loginErr').textContent=msg;
 function logout() {
   if(!confirm('¿Cerrar sesión del panel?')) return;
   logActivity('🚪','Cierre de sesión');
-  adminSession = null;
+  adminAuth.clearSession();
   document.getElementById('app').style.display='none';
   document.getElementById('splash').style.display='flex';
   document.getElementById('splash').classList.remove('hide');
@@ -1767,14 +1765,14 @@ async function sbFetch(path, opts={}) {
     const url = SUPABASE_URL + '/rest/v1/' + path;
     // Tablas de Hadrion: RLS exige sesión autenticada → usar el token del admin.
     // Resto de tablas: se mantiene la lectura con anon (sin cambios).
-    const usaSesion = /^hadrion_/.test(path) && adminSession && adminSession.access_token;
+    const usaSesion = /^hadrion_/.test(path);
     const headers = {
       'apikey': SUPABASE_KEY,
-      'Authorization': 'Bearer ' + (usaSesion ? adminSession.access_token : SUPABASE_KEY),
+      ...(usaSesion ? {} : { 'Authorization':'Bearer '+SUPABASE_KEY }),
       'Content-Type': 'application/json',
     };
     if(opts.headers) Object.assign(headers, opts.headers);
-    const res = await fetch(url, { method: 'GET', headers });
+    const res = await (usaSesion ? adminAuth.authenticatedFetch(url, {method:'GET',headers}) : fetch(url, {method:'GET',headers}));
     if(!res.ok) {
       let msg = 'Error '+res.status;
       try{ const j=await res.json(); msg=j.message||j.hint||j.error||msg; }catch(_){}
@@ -1787,9 +1785,9 @@ async function sbFetch(path, opts={}) {
   }
 
   // Escritura → Worker
-  const res = await fetch(ADMIN_PROXY_URL + '/admin/db-write', {
+  const res = await adminAuth.authenticatedFetch(ADMIN_PROXY_URL + '/admin/db-write', {
     method: 'POST',
-    headers: adminAuthHeaders(),
+    headers: { 'Content-Type':'application/json' },
     body: JSON.stringify({
       path,
       method,
@@ -3048,9 +3046,9 @@ async function crearHadrionUser() {
   try {
     // Alta vía Edge Function: crea el usuario de Auth, envía la invitación
     // por correo (la persona elige su contraseña) y crea el perfil.
-    const res = await fetch(SUPABASE_URL + '/functions/v1/hadrion-invite-professional', {
+    const res = await adminAuth.authenticatedFetch(SUPABASE_URL + '/functions/v1/hadrion-invite-professional', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, ...adminAuthHeaders() },
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
       body: JSON.stringify({ org_id:_currentHadrionOrgId, name, email, role, specialty:specialty||null, plan, phone:phone||null })
     });
     const j = await res.json().catch(() => ({}));
