@@ -21,6 +21,7 @@ const make=(fetchImpl,onExpired=()=>{})=>createClient({url:'https://auth.example
   await Promise.all([client.authenticatedFetch('/write-a'),client.authenticatedFetch('/write-b')]);
   assert.equal(calls.filter(c=>c.url.includes('refresh_token')).length,1);
   assert.equal(calls.length,3);assert.equal(client.getSession().refresh_token,'new-refresh');
+  assert.equal(client.getSession().expires_at,4600000,'Refresh expiry must use the new response, not an already converted timestamp');
   assert.deepEqual(JSON.parse(calls[0].options.body),{refresh_token:'old-refresh'});
   // A Worker 401 is rejected before mutation: renew and repeat the identical request once.
   calls=[];let writes=0;

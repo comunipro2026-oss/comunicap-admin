@@ -41,7 +41,7 @@
         if ([400,401,403,422].includes(res.status)) return invalidate(previous);
         if (!res.ok) throw new Error(res.status === 429 ? 'Demasiados intentos. Esperá un momento y volvé a intentar.' : 'No se pudo renovar la sesión. Volvé a intentar; los datos se conservan.');
         if (!data.access_token || !data.refresh_token) throw new Error('No se pudo renovar la sesión. Volvé a intentar.');
-        assignSession({...previous,...data});
+        assignSession({...previous,...data,expires_at:data.expires_at});
         return session.access_token;
       })();
       refreshing = pending;
