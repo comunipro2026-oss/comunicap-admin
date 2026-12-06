@@ -92,7 +92,7 @@ function tooLong(str, max) {
 const SESSION_TABLES = new Set(['licencias2']);
 
 // Tablas a las que /admin/db-write tiene permitido escribir (panel comunicap-admin).
-const ADMIN_TABLES = new Set(['licencias2', 'organizaciones', 'pictogramas', 'org_usuarios', 'hadrion_organizaciones', 'hadrion_users']);
+const ADMIN_TABLES = new Set(['licencias2', 'organizaciones', 'pictogramas', 'org_usuarios', 'hadrion_organizaciones', 'hadrion_users', 'config']);
 
 // Tablas del proyecto PictoCrisis que /admin/picto-db-write puede escribir.
 const PICTO_ADMIN_TABLES = new Set(['organizaciones', 'org_admins', 'policias']);
